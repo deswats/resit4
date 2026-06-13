@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>My Receipt Studio</title>
+    
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="My Receipt">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+
+    <script>
+        const manifest = {
+            "short_name": "My Receipt",
+            "name": "My Receipt Studio",
+            "icons": [
+                {
+                    "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' fill='%230f172a'><rect width='512' height='512' rx='110' fill='%231e293b'/><path d='M160 96h192v320L256 368l-96 48V96z' fill='%23ffffff'/><rect x='192' y='160' width='128' height='24' rx='4' fill='%23cbd5e1'/><rect x='192' y='216' width='128' height='16' rx='4' fill='%2394a3b8'/><rect x='192' y='256' width='96' height='16' rx='4' fill='%2394a3b8'/><circle cx='208' cy='320' r='16' fill='%2310b981'/><rect x='240' y='312' width='80' height='16' rx='4' fill='%2310b981'/></svg>",
+                    "sizes": "512x512",
+                    "type": "image/svg+xml",
+                    "purpose": "any"
+                },
+                {
+                    "src": "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512' fill='%230f172a'><rect width='512' height='512' fill='%231e293b'/><path d='M160 96h192v320L256 368l-96 48V96z' fill='%23ffffff'/><rect x='192' y='160' width='128' height='24' rx='4' fill='%23cbd5e1'/><rect x='192' y='216' width='128' height='16' rx='4' fill='%2394a3b8'/><rect x='192' y='256' width='96' height='16' rx='4' fill='%2394a3b8'/><circle cx='208' cy='320' r='16' fill='%2310b981'/><rect x='240' y='312' width='80' height='16' rx='4' fill='%2310b981'/></svg>",
+                    "sizes": "512x512",
+                    "type": "image/svg+xml",
+                    "purpose": "maskable"
+                }
+            ],
+            "start_url": ".",
+            "background_color": "#f1f5f9",
+            "theme_color": "#0f172a",
+            "display": "standalone",
+            "orientation": "portrait"
+        };
+        const blob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+    </script>
+
+    <style>
+        :root {
+            --primary: #0f172a;
+            --accent: #2563eb;
+            --bg: #f1f5f9;
+            --panel: #ffffff;
+            --border: #cbd5e1;
+            --text: #334155;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            -webkit-user-select: none;
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            max-width: 1400px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        @media (max-width: 1150px) {
+            .container { flex-direction: column; padding-bottom: 80px; }
+            body { padding: 5px; }
+        }
+
+        /* Controls Panel */
+        .panel {
+            flex: 1;
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            max-height: 90vh;
+            overflow-y: auto;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel::-webkit-scrollbar { width: 6px; }
+        .panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+        h2 { margin-top: 0; color: var(--primary); border-bottom: 2px solid #f1f5f9; padding-bottom: 10px; font-size: 1.3rem;}
+        h3 { font-size: 0.95rem; margin-bottom: 8px; color: var(--accent); }
+
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-weight: 600; margin-bottom: 4px; font-size: 0.8rem; }
+        input[type="text"], input[type="number"], input[type="date"], select, textarea {
+            width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px; box-sizing: border-box; font-size: 0.9rem;
+        }
+        textarea { resize: vertical; height: 50px; }
+
+        /* System Action Utilities Grid */
+        .app-action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 15px;
+        }
+        .btn-system {
+            padding: 10px; font-size: 0.8rem; font-weight: bold; border-radius: 6px; border: 1px solid var(--border); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; background: white; color: var(--text);
+        }
+        #btn-install { background: #2563eb; color: white; border: none; grid-column: span 2; display: none; }
+
+        /* Records History Box */
+        .records-box {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 15px;
+        }
+        .btn-save-record { background: #0284c7; color: white; border: none; padding: 10px; width: 100%; font-weight: bold; border-radius: 6px; cursor: pointer; font-size: 0.85rem; margin-top: 8px;}
+
+        /* Multi-Row Line Items */
+        .item-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+        .item-desc { flex: 3; }
+        .item-amt { flex: 1.2; }
+        .btn-remove { background: #ef4444; color: white; border: none; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-weight: bold;}
+        .btn-add { background: #10b981; color: white; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 0.8rem; font-weight: bold; }
+
+        /* Canvas UI Controllers */
+        .canvas-container { border: 1px solid var(--border); background: #fff; border-radius: 6px; touch-action: none; position: relative; }
+        .btn-clear { background: #64748b; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; margin-top: 4px; }
+        .btn-delete-asset { background: #ef4444; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; margin-top: 4px; font-weight: bold; margin-left: 5px; }
+
+        /* Workspace Core Layouts */
+        .preview-panel {
+            flex: 1.2;
+            background: var(--panel);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+        }
+
+        .instructions {
+            background: #eff6ff; color: #1e40af; padding: 10px; border-radius: 6px; font-size: 0.8rem; margin-bottom: 12px; width: 100%; box-sizing: border-box;
+        }
+
+        .document-scroll-wrapper {
+            width: 100%; overflow-x: auto; display: flex; justify-content: center; background: #cbd5e1; padding: 15px 0; border-radius: 8px;
+        }
+
+        .document-view {
+            width: 595px; min-height: 821px; background: white; padding: 40px; box-sizing: border-box; position: relative; overflow: hidden; flex-shrink: 0;
+            display: flex; flex-direction: column;
+            border: 2px solid var(--primary);
+        }
+
+        .document-view.screenshot-mode .draggable-element { border-color: transparent !important; background: transparent !important; }
+        .document-view.screenshot-mode .resize-handle { display: none !important; }
+
+        .doc-top-grid { display: flex; justify-content: space-between; margin-bottom: 35px; min-height: 100px; position: relative; z-index: 5; }
+        
+        .doc-right-meta-container { 
+            text-align: right; 
+            width: 70%; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: flex-end; 
+            justify-content: flex-start;
+            margin-left: auto; 
+        }
+        
+        /* FIXED: Changed to flat text block layer to allow accurate canvas snapshot compiler capturing */
+        .doc-title-text-render { 
+            grid-column: span 2;
+            font-size: 1.85rem; 
+            font-weight: 900; 
+            color: #0f172a; 
+            text-align: right; 
+            width: 100%; 
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: -0.5px;
+            word-wrap: break-word;
+        }
+        
+        .doc-meta-grid {
+            display: grid;
+            grid-template-columns: auto auto;
+            justify-content: end;
+            align-items: center;
+            row-gap: 4px;
+            column-gap: 3px; 
+            width: 100%;
+        }
+        .doc-meta-label {
+            color: #64748b;
+            font-size: 0.9rem;
+            font-weight: bold;
+            grid-column: 1;
+            text-align: right;
+        }
+        .doc-meta-value {
+            font-size: 0.9rem;
+            font-weight: bold;
+            text-align: right;
+            grid-column: 2;
+            color: #000000 !important;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+        }
+        
+        /* FIXED: Render text inline so formatting captures safely onto print streams */
+        .doc-date-text-render { 
+            font-size: 0.9rem !important; 
+            color: #000000 !important; 
+            text-align: right; 
+            font-weight: bold !important;
+            display: inline-block;
+            margin: 0;
+        }
+
+        .details-block { margin-top: 15px; margin-bottom: 20px; font-size: 0.85rem; line-height: 1.5; position: relative; z-index: 5;}
+        
+        .receipt-table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.85rem; position: relative; z-index: 5;}
+        .receipt-table th { background: #f8fafc; border-bottom: 2px solid #0f172a; text-align: left; padding: 8px; font-weight: 700; }
+        .receipt-table td { padding: 8px; border-bottom: 1px solid #e2e8f0; }
+        
+        .subtotal-row td { border-top: 2px solid #0f172a; padding: 6px 8px; font-size: 0.85rem; color: #475569; }
+        .tax-row td { padding: 4px 8px; font-size: 0.85rem; color: #475569; border-bottom: 1px solid #0f172a; }
+        .total-row td { font-weight: bold; font-size: 1rem; color: #000; padding: 10px 8px; }
+
+        /* Remarks Sheet Layout Element */
+        .doc-remarks-container {
+            margin-top: 25px; font-size: 0.78rem; color: #475569; line-height: 1.4; position: relative; z-index: 5; border-top: 1px dashed #e2e8f0; padding-top: 10px;
+        }
+        .doc-remarks-title { font-weight: bold; margin-bottom: 3px; color: #1e293b; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.5px; }
+        .doc-remarks-body { white-space: pre-line; }
+
+        /* INTERACTIVE DRAG COMPONENTS */
+        .draggable-element {
+            position: absolute; cursor: move; user-select: none; touch-action: none; border: 1px dashed transparent; padding: 4px; box-sizing: border-box;
+        }
+        .draggable-element:hover { border: 1px dashed var(--accent); background: rgba(37, 99, 235, 0.03); }
+        .draggable-element img { width: 100%; height: 100%; display: block; pointer-events: none; object-fit: contain; }
+
+        /* Baseline Positioning Profiles */
+        #logo-drag-container { width: 100px; height: 100px; top: 40px; left: 40px; z-index: 10; display: flex; align-items: center; justify-content: center; }
+        .logo-placeholder-text { font-size: 0.7rem; color: #94a3b8; border: 1px dashed var(--border); width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        
+        #sig-drag-container { width: 130px; height: 65px; bottom: 130px; right: 40px; z-index: 98; mix-blend-mode: multiply !important; background: transparent !important; }
+        #chop-drag-container { width: 120px; height: 120px; bottom: 120px; right: 160px; z-index: 99; mix-blend-mode: multiply !important; opacity: 0.9; background: transparent !important; }
+
+        .resize-handle { width: 12px; height: 12px; background: var(--accent); position: absolute; right: 0; bottom: 0; cursor: se-resize; display: none; z-index: 100; border-radius: 50%; }
+        .draggable-element:hover .resize-handle { display: block; }
+
+        .action-btn { background: var(--accent); color: white; border: none; padding: 14px 28px; border-radius: 6px; font-size: 1rem; font-weight: bold; cursor: pointer; width: 100%; margin-top: 15px; }
+        .pdf-btn { background: #dc2626; margin-top: 15px; }
+
+        /* ─── MOBILE STYLES ─── */
+        @media (max-width: 768px) {
+            body { padding: 0 0 70px 0; }
+
+            .container { flex-direction: column; gap: 0; padding-bottom: 0; }
+
+            .panel, .preview-panel {
+                border-radius: 0;
+                box-shadow: none;
+                max-height: none;
+                padding: 14px;
+                width: 100%;
+            }
+
+            /* Prevent iOS zoom on input focus */
+            input[type="text"], input[type="number"], input[type="date"], select, textarea {
+                font-size: 16px !important;
+            }
+
+            h2 { font-size: 1rem; }
+
+            /* Receipt viewer: horizontally scrollable so nothing is cut off */
+            .document-scroll-wrapper {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                padding: 10px;
+                justify-content: flex-start;
+            }
+
+            /* Scale the receipt to fit phone width using CSS zoom */
+            .document-view {
+                transform-origin: top left;
+                /* JS sets the actual scale value */
+            }
+
+            /* Bigger touch targets for drag handles */
+            .resize-handle {
+                width: 22px !important;
+                height: 22px !important;
+                border-radius: 50%;
+            }
+
+            /* Bottom sticky tab bar */
+            .mobile-tabs {
+                position: fixed;
+                bottom: 0; left: 0; right: 0;
+                display: flex;
+                background: #0f172a;
+                z-index: 9999;
+                padding-bottom: env(safe-area-inset-bottom, 0px);
+                box-shadow: 0 -3px 12px rgba(0,0,0,0.25);
+            }
+            .mobile-tab {
+                flex: 1;
+                padding: 12px 4px 10px;
+                border: none;
+                background: transparent;
+                color: #94a3b8;
+                font-size: 0.65rem;
+                font-weight: 700;
+                cursor: pointer;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 3px;
+                transition: color 0.15s, background 0.15s;
+                -webkit-tap-highlight-color: transparent;
+            }
+            .mobile-tab .t-icon { font-size: 1.2rem; line-height: 1; }
+            .mobile-tab.is-active { color: #fff; background: rgba(255,255,255,0.08); }
+
+            /* Section anchors — used by scroll-into-view */
+            #section-edit, #section-preview { scroll-margin-top: 0; }
+
+            /* Floating PDF button above tab bar */
+            .fab-pdf {
+                position: fixed;
+                bottom: 70px;
+                right: 14px;
+                background: #dc2626;
+                color: #fff;
+                border: none;
+                border-radius: 28px;
+                padding: 13px 18px;
+                font-size: 0.82rem;
+                font-weight: 700;
+                box-shadow: 0 4px 14px rgba(220,38,38,0.45);
+                cursor: pointer;
+                z-index: 9998;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            /* Hide the desktop PDF button */
+            #btn-action-pdf { display: none; }
+
+            /* Receipt zoom controls */
+            .zoom-bar {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                padding: 8px 0 4px;
+                width: 100%;
+            }
+            .zoom-bar button {
+                background: #1e293b;
+                color: #fff;
+                border: none;
+                border-radius: 6px;
+                width: 36px; height: 36px;
+                font-size: 1.2rem;
+                cursor: pointer;
+                display: flex; align-items: center; justify-content: center;
+            }
+            .zoom-bar span { font-size: 0.8rem; font-weight: 700; color: #475569; min-width: 44px; text-align: center; }
+        }
+
+        @media (max-width: 768px) {
+            /* Bigger, easier grab handles on mobile */
+            .resize-handle {
+                width: 28px !important;
+                height: 28px !important;
+                border-radius: 50% !important;
+                background: #2563eb !important;
+                border: 3px solid white !important;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.35) !important;
+                bottom: -14px !important;
+                right: -14px !important;
+            }
+
+            /* Draggable border more visible on touch */
+            .draggable-element {
+                border: 2px dashed rgba(37,99,235,0.6) !important;
+                border-radius: 4px;
+            }
+
+            /* Asset opacity slider row */
+            .asset-opacity-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-top: 6px;
+                font-size: 0.75rem;
+                color: #64748b;
+            }
+            .asset-opacity-row input[type=range] {
+                flex: 1;
+                height: 28px;
+                accent-color: #2563eb;
+            }
+        }
+
+        @media (min-width: 769px) {
+            .asset-opacity-row { display: none; }
+        }
+
+        @media print {
+            body { padding: 0; background: white; }
+            .container { gap: 0; }
+            .panel, .instructions, .action-btn, h2, .resize-handle, .logo-placeholder-text, .btn-remove, .document-scroll-wrapper, .app-footer-credits, .records-box { display: none !important; }
+            .preview-panel { padding: 0; background: none; box-shadow: none; display: block; }
+            .document-view { border: none; box-shadow: none; padding: 0; width: 100%; position: absolute; left: 0; top: 0; }
+            .draggable-element { border: none !important; background: none !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="panel" id="section-edit">
+        <h2 id="lang-panel-title">Workspace Configuration</h2>
+        
+        <div class="form-group" style="margin-bottom: 15px;">
+            <label for="lang-selector" style="color: var(--accent); font-size: 0.8rem;">🌐 Language / Bahasa</label>
+            <select id="lang-selector" onchange="toggleAppLanguage(this.value)" style="border: 1px solid var(--accent); font-weight: bold;">
+                <option value="en">English</option>
+                <option value="ms">Bahasa Melayu</option>
+            </select>
+        </div>
+
+        <div class="app-action-grid">
+            <button id="btn-install" class="btn-system">📱 Install App onto Device Screen</button>
+            <button id="btn-export" class="btn-system" onclick="exportAppData()">📥 Export Backup File</button>
+            <button id="btn-import" class="btn-system" onclick="document.getElementById('import-file-trigger').click()">📤 Import Setup File</button>
+            <input type="file" id="import-file-trigger" style="display:none;" accept=".json" onchange="importAppData(event)">
+        </div>
+
+        <div class="records-box">
+            <label id="lang-lbl-saved-records" style="color: var(--primary);">📁 Saved Records History / Rekod Tersimpan</label>
+            <select id="history-records-dropdown" onchange="loadSpecificSavedRecord(this.value)" style="margin-top:5px; margin-bottom:5px;">
+                <option value="">-- Choose/Pilih History --</option>
+            </select>
+            <button id="btn-save-record" class="btn-save-record" onclick="saveActiveRecordToDatabase()">💾 Save This Current Document / Simpan Fail Ini</button>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-templates" for="doc-type">Pre-made Document Templates (100 Options)</label>
+            <select id="doc-type" onchange="applyTemplateSelection()"></select>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-custom-title" for="custom-title-input">Custom Document Heading Text</label>
+            <input type="text" id="custom-title-input" value="OFFICIAL RECEIPT" oninput="syncTitleHeading()">
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-doc-num" for="rec-number">Receipt / Invoice Number</label>
+            <input type="text" id="rec-number" value="TX-2026-8892" oninput="updateLivePreview()">
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-doc-date">Document Date / Tarikh Dokumen</label>
+            <input type="date" id="control-date-picker" onchange="syncDateFromPicker(this.value)">
+        </div>
+
+        <div class="form-group" style="background: #f8fafc; padding: 10px; border-radius: 6px; border: 1px solid var(--border);">
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.85rem; color: #0f172a;">
+                <input type="checkbox" id="tax-toggle-checkbox" checked onchange="updateLivePreview()" style="width: 16px; height: 16px; margin: 0;">
+                Include Service Tax (SST 6%) / Kenakan Cukai Perkhidmatan
+            </label>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-header-info" for="company-details">Your Corporate Profile Header</label>
+            <textarea id="company-details" oninput="updateLivePreview()">Apex Global Solutions Ltd&#10;100 Innovation Way, Tech District</textarea>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-client-info" for="client-details">Client Bill To / Received From Details</label>
+            <textarea id="client-details" placeholder="Client Name, Corporate Address, Contact Info" oninput="updateLivePreview()"></textarea>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-remarks" for="custom-remarks-input">Warranty Clauses & Additional Remarks</label>
+            <textarea id="custom-remarks-input" placeholder="Enter warranty info, validation timeline, or special terms..." oninput="updateLivePreview()">Warranty Period: 12 Months from document date covering standard service implementation and technical adjustments. Void if alignment is altered by uncertified third-party providers.</textarea>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border); margin: 15px 0;">
+        
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+            <h3 id="lang-section-items" style="margin: 0;">Purchases & Service Descriptions</h3>
+            <button id="btn-add-row" class="btn-add" onclick="addItemRow()">+ Add Row</button>
+        </div>
+        <div id="items-container"></div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border); margin: 15px 0;">
+
+        <h3>Visual Business Assets</h3>
+        <div class="form-group">
+            <label id="lang-lbl-upload-logo" for="upload-logo">Company Logo (File upload / Camera snap)</label>
+            <input type="file" id="upload-logo" accept="image/*" onchange="handleLogoUpload(event)">
+            <button class="btn-delete-asset" id="lang-btn-del-logo" onclick="deleteTargetVisualAsset('logo')">🗑️ Delete Logo</button>
+            <div class="asset-opacity-row">
+                <span>Opacity</span>
+                <input type="range" min="10" max="100" value="100" oninput="setAssetOpacity('logo',this.value)" id="opacity-logo">
+                <span id="opacity-logo-val">100%</span>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-draw-sig">Draw Signature Layer (Smartpen/Finger Native Control)</label>
+            <div class="canvas-container">
+                <canvas id="sig-pad" style="width:100%; height:110px; display:block;"></canvas>
+            </div>
+            <button id="btn-clear-sig" class="btn-clear" onclick="clearSignatureCanvas()">Reset Drawn Line</button>
+            <button class="btn-delete-asset" id="lang-btn-del-sig" onclick="deleteTargetVisualAsset('sig')">🗑️ Delete Signature</button>
+            <div class="asset-opacity-row">
+                <span>Opacity</span>
+                <input type="range" min="10" max="100" value="100" oninput="setAssetOpacity('sig',this.value)" id="opacity-sig">
+                <span id="opacity-sig-val">100%</span>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-upload-sig" for="upload-sig">Or Upload Signature Image File</label>
+            <input type="file" id="upload-sig" accept="image/*" onchange="handleSignatureUpload(event)">
+        </div>
+
+        <div class="form-group">
+            <label id="lang-lbl-upload-chop" for="upload-chop">Upload Company Stamp / Chop</label>
+            <input type="file" id="upload-chop" accept="image/*" onchange="handleChopUpload(event)">
+            <button class="btn-delete-asset" id="lang-btn-del-chop" onclick="deleteTargetVisualAsset('chop')">🗑️ Delete Chop</button>
+            <div class="asset-opacity-row">
+                <span>Opacity</span>
+                <input type="range" min="10" max="100" value="100" oninput="setAssetOpacity('chop',this.value)" id="opacity-chop">
+                <span id="opacity-chop-val">100%</span>
+            </div>
+        </div>
+
+        <div class="app-footer-credits">
+            Created by <b>Desmond Watson</b><br>
+            Kota Kinabalu, Sabah, Malaysia
+        </div>
+    </div>
+
+    <div class="preview-panel" id="section-preview">
+        <h2 id="lang-preview-title">Interactive Workspace Studio</h2>
+        <div id="lang-msg-autosave" class="instructions">
+            💾 Device auto-save is Active. Your layouts, configurations, and component position tracking are preserved locally on this device.
+        </div>
+
+        <!-- Mobile zoom controls — hidden on desktop via CSS -->
+        <div class="zoom-bar" id="zoom-bar">
+            <button onclick="adjustReceiptZoom(-0.1)">−</button>
+            <span id="zoom-label">100%</span>
+            <button onclick="adjustReceiptZoom(0.1)">+</button>
+            <button onclick="resetReceiptZoom()" style="width:auto;padding:0 10px;font-size:0.75rem;">Fit</button>
+        </div>
+        
+        <div class="document-scroll-wrapper">
+            <div class="document-view" id="invoice-workspace">
+                
+                <div class="doc-top-grid">
+                    <div style="width: 110px;"></div> 
+                    
+                    <div class="doc-right-meta-container">
+                        <div class="doc-meta-grid">
+                            <div id="lbl-doc-type" class="doc-title-text-render">OFFICIAL RECEIPT</div>
+                            
+                            <span class="doc-meta-label" id="lang-doc-no-prefix">No:</span>
+                            <span class="doc-meta-value" id="lbl-rec-num">---</span>
+                            
+                            <span class="doc-meta-label" id="lang-doc-date-prefix">Date:</span>
+                            <span class="doc-meta-value">
+                                <div id="lbl-date" class="doc-date-text-render">13/06/2026</div>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 30px;" class="details-block">
+                    <div style="flex: 1;">
+                        <strong id="lang-doc-from" style="color: #64748b; font-size: 0.7rem; text-transform: uppercase;">Issued From:</strong>
+                        <div id="lbl-comp-info" style="white-space: pre-line; font-weight: bold;"></div>
+                    </div>
+                    <div style="flex: 1;">
+                        <strong id="lang-doc-to" style="color: #64748b; font-size: 0.7rem; text-transform: uppercase;">Transaction To:</strong>
+                        <div id="lbl-client-info" style="white-space: pre-line; font-weight: bold; font-size: 0.95rem;"></div>
+                    </div>
+                </div>
+
+                <table class="receipt-table">
+                    <thead>
+                        <tr>
+                            <th id="lang-table-head-desc">Item Description & Purchase Breakdown</th>
+                            <th id="lang-table-head-amt" style="text-align: right; width: 140px;">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-bill-rows"></tbody>
+                    
+                    <tr class="subtotal-row" id="render-row-subtotal">
+                        <td id="lang-lbl-subtotal" style="text-align: right; font-weight: 600;">Subtotal</td>
+                        <td style="text-align: right; font-weight: 600;" id="lbl-calculated-subtotal">RM 0.00</td>
+                    </tr>
+                    <tr class="tax-row" id="render-row-tax">
+                        <td id="lang-lbl-tax-line" style="text-align: right; font-style: italic;">Service Tax (6%)</td>
+                        <td style="text-align: right; font-style: italic;" id="lbl-calculated-tax">RM 0.00</td>
+                    </tr>
+                    <tr class="total-row">
+                        <td id="lang-table-total" style="text-align: right;">Total Amount Paid</td>
+                        <td style="text-align: right;" id="lbl-grand-total">RM 0.00</td>
+                    </tr>
+                </table>
+
+                <div class="doc-remarks-container" id="remarks-render-block">
+                    <div class="doc-remarks-title" id="lang-doc-remarks-header">Warranty Terms & Remarks</div>
+                    <div class="doc-remarks-body" id="lbl-custom-remarks"></div>
+                </div>
+
+                <div style="margin-top: auto; padding-top: 40px; display: flex; justify-content: space-between; font-size: 0.8rem; position: relative; z-index: 5;">
+                    <div><p id="lang-doc-footer-note" style="color: #94a3b8;">System generated financial accounting document.</p></div>
+                    <div style="text-align: center; width: 170px;">
+                        <div id="lang-doc-sign-line" style="border-top: 1px dashed #000; margin-top: 45px; padding-top: 4px; font-weight: bold;">Authorized Representative</div>
+                    </div>
+                </div>
+
+                <div class="draggable-element" id="logo-drag-container">
+                    <div class="logo-placeholder-text" id="logo-prompt">Upload Logo</div>
+                    <img id="layer-logo" src="" style="display: none;">
+                    <div class="resize-handle"></div>
+                </div>
+
+                <div class="draggable-element" id="sig-drag-container">
+                    <img id="layer-sig" src="" style="display: none;">
+                    <div class="resize-handle"></div>
+                </div>
+
+                <div class="draggable-element" id="chop-drag-container">
+                    <img id="layer-chop" src="" style="display: none;">
+                    <div class="resize-handle"></div>
+                </div>
+
+            </div>
+        </div>
+        
+        <button id="btn-action-pdf" class="action-btn pdf-btn" onclick="generateHDReceiptReportPDF()">📄 Save Document as PDF</button>
+    </div>
+</div>
+
+<script>
+    // System Dictionary Engine Matrix
+    const languageDictionary = {
+        en: {
+            panelTitle: "Workspace Configuration",
+            installBtn: "📱 Install App onto Device Screen",
+            exportBtn: "📥 Export Backup File",
+            importBtn: "📤 Import Setup File",
+            lblSavedRecords: "📁 Saved Records History / Records Database",
+            btnSaveRecord: "💾 Save This Current Document",
+            lblTemplates: "Pre-made Document Templates (100 Options)",
+            lblCustomTitle: "Custom Document Heading Text",
+            lblDocNum: "Receipt / Invoice Number",
+            lblDocDate: "Document Date / Tarikh Dokumen",
+            lblHeaderInfo: "Your Corporate Profile Header",
+            lblClientInfo: "Client Bill To / Received From Details (Bold)",
+            lblRemarks: "Warranty Clauses & Additional Remarks",
+            sectionItems: "Purchases & Service Descriptions",
+            btnAddRow: "+ Add Row",
+            sectionAssets: "Visual Business Assets",
+            lblUploadLogo: "Company Logo (File upload / Camera snap)",
+            btnDelLogo: "🗑️ Delete Logo",
+            lblDrawSig: "Draw Signature Layer (Smartpen/Finger Native Control)",
+            btnClearSig: "Reset Drawn Line",
+            btnDelSig: "🗑️ Delete Signature",
+            lblUploadSig: "Or Upload Signature Image File",
+            lblUploadChop: "Upload Company Stamp / Chop",
+            btnDelChop: "🗑️ Delete Chop",
+            previewTitle: "Interactive Workspace Studio",
+            msgAutosave: "💾 Device auto-save is Active. Your layouts, configurations, and component position tracking are preserved locally on this device.",
+            docNoPrefix: "No:",
+            docDatePrefix: "Date:",
+            docFrom: "Issued From:",
+            docTo: "Transaction To:",
+            tableHeadDesc: "Item Description & Purchase Breakdown",
+            tableHeadAmt: "Amount",
+            lblSubtotal: "Subtotal",
+            lblTaxLine: "Service Tax (6%)",
+            tableTotal: "Total Amount Paid",
+            docRemarksHeader: "Warranty Terms & Remarks",
+            docFooterNote: "System generated financial accounting document.",
+            docSignLine: "Authorized Representative",
+            logoPrompt: "Upload Logo"
+        },
+        ms: {
+            panelTitle: "Konfigurasi Ruang Kerja",
+            installBtn: "📱 Pasang Aplikasi ke Skrin Peranti",
+            exportBtn: "📥 Eksport Fail Sandaran",
+            importBtn: "📤 Import Fail Tetapan",
+            lblSavedRecords: "📁 Rekod Tersimpan / Pangkalan Data Resit",
+            btnSaveRecord: "💾 Simpan Fail Dokumen Ini",
+            lblTemplates: "Templat Dokumen Sedia Ada (100 Pilihan)",
+            lblCustomTitle: "Teks Tajuk Dokumen Kustom",
+            lblDocNum: "Nombor Resit / Invois",
+            lblDocDate: "Document Date / Tarikh Dokumen",
+            lblHeaderInfo: "Maklumat Profil Korporat (Kepala Surat)",
+            lblClientInfo: "Butiran Pelanggan (Bil Kepada / Diterima Daripada) (Tulisan Tebal)",
+            lblRemarks: "Fasal Waranti & Kenyataan Tambahan",
+            sectionItems: "Perihalan Pembelian & Perkhidmatan",
+            btnAddRow: "+ Tambah Baris",
+            sectionAssets: "Aset Visual Perniagaan",
+            lblUploadLogo: "Logo Syarikat (Muat naik Fail / Tangkap Gambar peranti)",
+            btnDelLogo: "🗑️ Padam Logo",
+            lblDrawSig: "Lakaran Tandatangan (Kawalan Pintar Skrin/Pen Semulajadi)",
+            btnClearSig: "Padam Lakaran Garisan",
+            btnDelSig: "🗑️ Padam Tandatangan",
+            lblUploadSig: "Atau Muat Naik Fail Gambar Tandatangan",
+            lblUploadChop: "Muat Naik Cap / Chop Syarikat",
+            btnDelChop: "Wakil Kuasa Yang Sah",
+            previewTitle: "Studio Ruang Kerja Interaktif",
+            msgAutosave: "💾 Simpanan automatik peranti Aktif. Rangka letak fail, konfigurasi, dan penjejakan kedudukan komponen disimpan secara lokal pada peranti ini.",
+            docNoPrefix: "No:",
+            docDatePrefix: "Tarikh:",
+            docFrom: "Dikeluarkan Oleh:",
+            docTo: "Transaksi Kepada:",
+            tableHeadDesc: "Perihalan Item & Pecahan Pembelian",
+            tableHeadAmt: "Jumlah",
+            lblSubtotal: "Jumlah Kecil",
+            lblTaxLine: "Cukai Perkhidmatan (6%)",
+            tableTotal: "Jumlah Amaun Dibayar",
+            docRemarksHeader: "Syarat Waranti & Nota Tambahan",
+            docFooterNote: "Dokumen kewangan dan perakaunan janaan sistem.",
+            logoPrompt: "Muat Naik Logo"
+        }
+    };
+
+    let currentSelectedLanguage = "en";
+
+    function toggleAppLanguage(langKey) {
+        currentSelectedLanguage = langKey;
+        const dict = languageDictionary[langKey];
+
+        document.getElementById('lang-panel-title').textContent = dict.panelTitle;
+        document.getElementById('btn-install').textContent = dict.installBtn;
+        document.getElementById('btn-export').textContent = dict.exportBtn;
+        document.getElementById('btn-import').textContent = dict.importBtn;
+        document.getElementById('lang-lbl-saved-records').textContent = dict.lblSavedRecords;
+        document.getElementById('btn-save-record').textContent = dict.btnSaveRecord;
+        document.getElementById('lang-lbl-templates').textContent = dict.lblTemplates;
+        document.getElementById('lang-lbl-custom-title').textContent = dict.lblCustomTitle;
+        document.getElementById('lang-lbl-doc-num').textContent = dict.lblDocNum;
+        document.getElementById('lang-lbl-doc-date').textContent = dict.lblDocDate;
+        document.getElementById('lang-lbl-header-info').textContent = dict.lblHeaderInfo;
+        document.getElementById('lang-lbl-client-info').textContent = dict.lblClientInfo;
+        document.getElementById('lang-lbl-remarks').textContent = dict.lblRemarks;
+        document.getElementById('lang-section-items').textContent = dict.sectionItems;
+        document.getElementById('btn-add-row').textContent = dict.btnAddRow;
+        document.getElementById('lang-section-assets').textContent = dict.sectionAssets;
+        document.getElementById('lang-lbl-upload-logo').textContent = dict.lblUploadLogo;
+        document.getElementById('lang-btn-del-logo').textContent = dict.btnDelLogo;
+        document.getElementById('lang-lbl-draw-sig').textContent = dict.lblDrawSig;
+        document.getElementById('btn-clear-sig').textContent = dict.btnClearSig;
+        document.getElementById('lang-btn-del-sig').textContent = dict.btnDelSig;
+        document.getElementById('lang-lbl-upload-sig').textContent = dict.lblUploadSig;
+        document.getElementById('lang-lbl-upload-chop').textContent = dict.lblUploadChop;
+        document.getElementById('lang-btn-del-chop').textContent = dict.btnDelChop;
+        
+        document.getElementById('lang-preview-title').textContent = dict.previewTitle;
+        document.getElementById('lang-msg-autosave').innerHTML = dict.msgAutosave;
+        document.getElementById('lang-doc-no-prefix').textContent = dict.docNoPrefix;
+        document.getElementById('lang-doc-date-prefix').textContent = dict.docDatePrefix;
+        document.getElementById('lang-doc-from').textContent = dict.docFrom;
+        document.getElementById('lang-doc-to').textContent = dict.docTo;
+        document.getElementById('lang-table-head-desc').textContent = dict.tableHeadDesc;
+        document.getElementById('lang-table-head-amt').textContent = dict.tableHeadAmt;
+        document.getElementById('lang-lbl-subtotal').textContent = dict.lblSubtotal;
+        document.getElementById('lang-lbl-tax-line').textContent = dict.lblTaxLine;
+        document.getElementById('lang-table-total').textContent = dict.tableTotal;
+        document.getElementById('lang-doc-remarks-header').textContent = dict.docRemarksHeader;
+        document.getElementById('lang-doc-footer-note').textContent = dict.docFooterNote;
+        document.getElementById('lang-doc-sign-line').textContent = dict.docSignLine;
+        
+        const promptZone = document.getElementById('logo-prompt');
+        if (promptZone && promptZone.style.display !== 'none') promptZone.textContent = dict.logoPrompt;
+
+        saveCurrentState();
+    }
+
+    // Build 100 Document Array Options Select Matrix
+    const typeSelect = document.getElementById('doc-type');
+    const terms = ["Receipt", "Tax Invoice", "Payment Slip", "Proforma Invoice", "Credit Note", "Debit Voucher"];
+    const tags = ["Telecom", "Engineering", "General Business", "Logistics", "Project Management", "Technical Services", "Legal & Land"];
+    
+    for (let i = 1; i <= 100; i++) {
+        let name = `${tags[i % tags.length]} ${terms[i % terms.length]}`;
+        let opt = document.createElement('option');
+        opt.value = name.toUpperCase();
+        opt.textContent = `[Style ${i}] ${name}`;
+        typeSelect.appendChild(opt);
+    }
+
+    // FIXED: Date element sets string value natively to allow safe rendering onto print formats
+    function syncDateFromPicker(val) {
+        if(!val) return;
+        const dSplit = val.split('-');
+        const formattedDate = `${dSplit[2]}/${dSplit[1]}/${dSplit[0]}`;
+        document.getElementById('lbl-date').textContent = formattedDate;
+        saveCurrentState();
+    }
+
+    // FIXED: Form mappings clone directly into clean string elements 
+    function syncTitleHeading() { 
+        document.getElementById('lbl-doc-type').textContent = document.getElementById('custom-title-input').value; 
+        saveCurrentState(); 
+    }
+    function applyTemplateSelection() { 
+        document.getElementById('custom-title-input').value = typeSelect.value; 
+        syncTitleHeading(); 
+    }
+
+    // Dynamic Item Control Array
+    function addItemRow(descValue = '', amtValue = '') {
+        const container = document.getElementById('items-container');
+        const row = document.createElement('div');
+        row.className = 'item-row';
+        row.innerHTML = `
+            <input type="text" class="item-desc" placeholder="Service description parameters" value="${descValue}" oninput="updateLivePreview()">
+            <input type="number" class="item-amt" placeholder="0.00" value="${amtValue}" oninput="updateLivePreview()">
+            <button class="btn-remove" onclick="removeItemRow(this)">×</button>
+        `;
+        container.appendChild(row);
+        updateLivePreview();
+    }
+    function removeItemRow(btn) { btn.parentElement.remove(); updateLivePreview(); }
+
+    // Live Render compilation engine tracking 6% SST modifiers
+    function updateLivePreview() {
+        document.getElementById('lbl-rec-num').textContent = document.getElementById('rec-number').value || '---';
+        document.getElementById('lbl-comp-info').textContent = document.getElementById('company-details').value;
+        document.getElementById('lbl-client-info').textContent = document.getElementById('client-details').value || 'N/A';
+
+        const remarksContent = document.getElementById('custom-remarks-input').value;
+        const remarksContainer = document.getElementById('remarks-render-block');
+        if(remarksContent.trim() === '') {
+            remarksContainer.style.display = 'none';
+        } else {
+            remarksContainer.style.display = 'block';
+            document.getElementById('lbl-custom-remarks').textContent = remarksContent;
+        }
+
+        const rows = document.querySelectorAll('#items-container .item-row');
+        const tableBody = document.getElementById('table-bill-rows');
+        tableBody.innerHTML = '';
+        
+        let subtotal = 0;
+        rows.forEach(row => {
+            const desc = row.querySelector('.item-desc').value || 'Line item specification entry parameters';
+            const amtVal = parseFloat(row.querySelector('.item-amt').value) || 0;
+            subtotal += amtVal;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${desc}</td><td style="text-align: right;">RM ${amtVal.toFixed(2)}</td>`;
+            tableBody.appendChild(tr);
+        });
+
+        const isTaxEnabled = document.getElementById('tax-toggle-checkbox').checked;
+        const taxAmount = isTaxEnabled ? (subtotal * 0.06) : 0;
+        const finalGrandTotal = subtotal + taxAmount;
+
+        if (isTaxEnabled) {
+            document.getElementById('render-row-subtotal').style.display = 'table-row';
+            document.getElementById('render-row-tax').style.display = 'table-row';
+            document.getElementById('lbl-calculated-subtotal').textContent = `RM ${subtotal.toFixed(2)}`;
+            document.getElementById('lbl-calculated-tax').textContent = `RM ${taxAmount.toFixed(2)}`;
+        } else {
+            document.getElementById('render-row-subtotal').style.display = 'none';
+            document.getElementById('render-row-tax').style.display = 'none';
+        }
+
+        document.getElementById('lbl-grand-total').textContent = `RM ${finalGrandTotal.toFixed(2)}`;
+        saveCurrentState();
+    }
+
+    // Smartpen Canvas Architecture Track
+    const canvas = document.getElementById('sig-pad');
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+
+    function resizeCanvasTarget() {
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width; canvas.height = 110;
+        ctx.strokeStyle = "#000000"; ctx.lineWidth = 2.5;
+    }
+    window.addEventListener('resize', resizeCanvasTarget);
+    setTimeout(resizeCanvasTarget, 300);
+
+    function getCanvasCoordinates(e) {
+        const r = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - r.left, y: clientY - r.top };
+    }
+    function startDrawTrack(e) {
+        isDrawing = true; const p = getCanvasCoordinates(e); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+        if (e.touches) e.preventDefault();
+    }
+    function drawTrack(e) {
+        if (!isDrawing) return; const p = getCanvasCoordinates(e); ctx.lineTo(p.x, p.y); ctx.stroke();
+        if (e.touches) e.preventDefault(); syncCanvasToDraggable();
+    }
+    function syncCanvasToDraggable() {
+        const outImg = document.getElementById('layer-sig');
+        outImg.src = canvas.toDataURL(); outImg.style.display = 'block';
+        saveCurrentState();
+    }
+    function clearSignatureCanvas() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        document.getElementById('layer-sig').style.display = 'none'; document.getElementById('layer-sig').src = '';
+        saveCurrentState();
+    }
+
+    canvas.addEventListener('mousedown', startDrawTrack); canvas.addEventListener('mousemove', drawTrack); window.addEventListener('mouseup', () => isDrawing = false);
+    canvas.addEventListener('touchstart', startDrawTrack, {passive: false}); canvas.addEventListener('touchmove', drawTrack, {passive: false}); window.addEventListener('touchend', () => isDrawing = false);
+
+    // Media Layer Upload Pipeline
+    function handleLogoUpload(event) {
+        const file = event.target.files[0]; if(!file) return;
+        const r = new FileReader(); r.onload = function(e) {
+            document.getElementById(`layer-logo`).src = e.target.result; 
+            document.getElementById(`layer-logo`).style.display = 'block';
+            if(document.getElementById('logo-prompt')) document.getElementById('logo-prompt').style.display = 'none';
+            saveCurrentState();
+        }; r.readAsDataURL(file);
+    }
+    function handleSignatureUpload(event) {
+        const file = event.target.files[0]; if(!file) return;
+        const r = new FileReader(); r.onload = function(e) {
+            document.getElementById(`layer-sig`).src = e.target.result; 
+            document.getElementById(`layer-sig`).style.display = 'block';
+            saveCurrentState();
+        }; r.readAsDataURL(file);
+    }
+    function handleChopUpload(event) {
+        const file = event.target.files[0]; if(!file) return;
+        const r = new FileReader(); r.onload = function(e) {
+            document.getElementById(`layer-chop`).src = e.target.result; 
+            document.getElementById(`layer-chop`).style.display = 'block';
+            saveCurrentState();
+        }; r.readAsDataURL(file);
+    }
+
+    function deleteTargetVisualAsset(assetType) {
+        const targetImage = document.getElementById(`layer-${assetType}`);
+        targetImage.src = '';
+        targetImage.style.display = 'none';
+        
+        if (assetType === 'logo') {
+            const promptZone = document.getElementById('logo-prompt');
+            if(promptZone) promptZone.style.display = 'flex';
+            document.getElementById('upload-logo').value = '';
+        } else if (assetType === 'sig') {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            document.getElementById('upload-sig').value = '';
+        } else if (assetType === 'chop') {
+            document.getElementById('upload-chop').value = '';
+        }
+        saveCurrentState();
+    }
+
+    // OPACITY CONTROL
+    function setAssetOpacity(type, val) {
+        const el = document.getElementById('layer-' + type);
+        if (el) el.style.opacity = val / 100;
+        const lbl = document.getElementById('opacity-' + type + '-val');
+        if (lbl) lbl.textContent = val + '%';
+        saveCurrentState();
+    }
+
+    // SCALE-AWARE CROSS-DEVICE DRAG + RESIZE ENGINE
+    // Accounts for the CSS transform scale applied to the receipt on mobile,
+    // so drag distances are correctly translated into receipt-space coordinates.
+    function applyInteractionEngine(elementId) {
+        const el = document.getElementById(elementId);
+        const handle = el.querySelector('.resize-handle');
+        let activeAction = null;
+        let startX, startY, startW, startH, startLeft, startTop;
+
+        function getReceiptScale() {
+            // Read the current CSS transform scale of the receipt workspace
+            const ws = document.getElementById('invoice-workspace');
+            if (!ws) return 1;
+            const t = ws.style.transform || '';
+            const m = t.match(/scale\(([^)]+)\)/);
+            return m ? parseFloat(m[1]) : 1;
+        }
+
+        function onPointerDown(e) {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            if (e.target === handle) {
+                activeAction = 'resize';
+                startW = parseInt(getComputedStyle(el).width, 10);
+                startH = parseInt(getComputedStyle(el).height, 10);
+            } else {
+                activeAction = 'drag';
+                startLeft = el.offsetLeft;
+                startTop  = el.offsetTop;
+            }
+            startX = clientX;
+            startY = clientY;
+            document.addEventListener('mousemove', onPointerMove, { passive: false });
+            document.addEventListener('mouseup', onPointerUp);
+            document.addEventListener('touchmove', onPointerMove, { passive: false });
+            document.addEventListener('touchend', onPointerUp);
+            if (e.touches) e.preventDefault();
+        }
+
+        function onPointerMove(e) {
+            if (!activeAction) return;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            // Divide screen-pixel delta by scale so element moves in receipt-space
+            const scale = getReceiptScale();
+            const dx = (clientX - startX) / scale;
+            const dy = (clientY - startY) / scale;
+            if (activeAction === 'drag') {
+                el.style.left = (startLeft + dx) + 'px';
+                el.style.top  = (startTop  + dy) + 'px';
+            } else {
+                el.style.width  = Math.max(40, startW + dx) + 'px';
+                el.style.height = Math.max(30, startH + dy) + 'px';
+            }
+            e.preventDefault();
+        }
+
+        function onPointerUp() {
+            activeAction = null;
+            document.removeEventListener('mousemove', onPointerMove);
+            document.removeEventListener('mouseup', onPointerUp);
+            document.removeEventListener('touchmove', onPointerMove);
+            document.removeEventListener('touchend', onPointerUp);
+            saveCurrentState();
+        }
+
+        el.addEventListener('mousedown', onPointerDown);
+        el.addEventListener('touchstart', onPointerDown, { passive: false });
+    }
+
+    applyInteractionEngine('logo-drag-container'); applyInteractionEngine('sig-drag-container'); applyInteractionEngine('chop-drag-container');
+
+    function processImageToTransparentPNG(imgElement) {
+        if (!imgElement || !imgElement.src || imgElement.src === "" || imgElement.style.display === 'none') return Promise.resolve();
+        if (imgElement.src.startsWith('data:image/svg')) return Promise.resolve();
+        
+        return new Promise((resolve) => {
+            const tempImg = new Image();
+            tempImg.crossOrigin = "anonymous";
+            tempImg.onload = function() {
+                const c = document.createElement('canvas');
+                c.width = tempImg.width; c.height = tempImg.height;
+                const tCtx = c.getContext('2d');
+                tCtx.drawImage(tempImg, 0, 0);
+                try {
+                    const imgData = tCtx.getImageData(0, 0, c.width, c.height);
+                    const data = imgData.data;
+                    
+                    for (let i = 0; i < data.length; i += 4) {
+                        const r = data[i], g = data[i+1], b = data[i+2];
+                        if (r > 200 && g > 200 && b > 200) {
+                            data[i+3] = 0; 
+                        }
+                    }
+                    tCtx.putImageData(imgData, 0, 0);
+                    imgElement.src = c.toDataURL('image/png');
+                } catch(e) { console.warn("Canvas restriction bypassed safely."); }
+                resolve();
+            };
+            tempImg.onerror = () => resolve();
+            tempImg.src = imgElement.src;
+        });
+    }
+
+    // ─────────────────────────────────────────────────
+    // PDF GENERATION — downloads a real .pdf file
+    // Works on mobile (no popup window needed)
+    // ─────────────────────────────────────────────────
+    function generateHDReceiptReportPDF() {
+        if (typeof html2canvas === 'undefined' || typeof window.jspdf === 'undefined') {
+            alert('PDF library is still loading, please try again in a moment.');
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const workspace = document.getElementById('invoice-workspace');
+        const docNum    = document.getElementById('rec-number').value || 'RECEIPT';
+
+        // Show status
+        const pdfBtns = document.querySelectorAll('#btn-action-pdf, #fab-pdf');
+        pdfBtns.forEach(b => { b.textContent = '⏳ Generating PDF…'; b.disabled = true; });
+
+        // Pre-process transparent assets
+        const cleanSig  = processImageToTransparentPNG(document.getElementById('layer-sig'));
+        const cleanChop = processImageToTransparentPNG(document.getElementById('layer-chop'));
+
+        Promise.all([cleanSig, cleanChop]).then(() => {
+            // Temporarily reset any CSS scale transform so html2canvas captures at full resolution
+            const origTransform       = workspace.style.transform;
+            const origTransformOrigin = workspace.style.transformOrigin;
+            workspace.style.transform       = 'scale(1)';
+            workspace.style.transformOrigin = 'top left';
+            workspace.classList.add('screenshot-mode');
+
+            setTimeout(() => {
+                html2canvas(workspace, {
+                    scale: 2.5,            // high DPI for crisp print
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    width: 595,
+                    windowWidth: 595
+                }).then(canvas => {
+                    // Restore transform
+                    workspace.style.transform       = origTransform;
+                    workspace.style.transformOrigin = origTransformOrigin;
+                    workspace.classList.remove('screenshot-mode');
+
+                    const imgData = canvas.toDataURL('image/png', 1.0);
+                    const pdf = new jsPDF({
+                        orientation: 'portrait',
+                        unit: 'mm',
+                        format: 'a4'
+                    });
+
+                    // A4 = 210 × 297 mm
+                    const pdfW = pdf.internal.pageSize.getWidth();
+                    const pdfH = pdf.internal.pageSize.getHeight();
+
+                    // Scale image to fill A4 with 10mm margin
+                    const margin = 10;
+                    const usableW = pdfW - margin * 2;
+                    const usableH = pdfH - margin * 2;
+                    const imgAspect = canvas.height / canvas.width;
+                    let drawW = usableW;
+                    let drawH = usableW * imgAspect;
+                    if (drawH > usableH) { drawH = usableH; drawW = usableH / imgAspect; }
+
+                    pdf.addImage(imgData, 'PNG', margin, margin, drawW, drawH);
+                    pdf.save(`Receipt_${docNum}.pdf`);
+
+                    pdfBtns.forEach(b => { b.textContent = b.id === 'fab-pdf' ? '📄 PDF' : '📄 Save Document as PDF'; b.disabled = false; });
+                }).catch(err => {
+                    workspace.style.transform       = origTransform;
+                    workspace.style.transformOrigin = origTransformOrigin;
+                    workspace.classList.remove('screenshot-mode');
+                    pdfBtns.forEach(b => { b.textContent = b.id === 'fab-pdf' ? '📄 PDF' : '📄 Save Document as PDF'; b.disabled = false; });
+                    alert('PDF generation failed. Please try again.');
+                });
+            }, 120);
+        });
+    }
+
+    // =========================================================================
+    // PERSISTENCE ENGINE (LOCAL STORAGE / AUTO-SAVE & RECORD STORAGE HISTORY)
+    // =========================================================================
+    function compileCurrentStatePayload() {
+        const itemRows = [];
+        document.querySelectorAll('#items-container .item-row').forEach(row => {
+            itemRows.push({
+                desc: row.querySelector('.item-desc').value,
+                amt: row.querySelector('.item-amt').value
+            });
+        });
+
+        return {
+            appLanguage: currentSelectedLanguage,
+            customTitle: document.getElementById('custom-title-input').value,
+            recNumber: document.getElementById('rec-number').value,
+            docDate: document.getElementById('lbl-date').textContent,
+            companyDetails: document.getElementById('company-details').value,
+            clientDetails: document.getElementById('client-details').value,
+            customRemarks: document.getElementById('custom-remarks-input').value,
+            taxEnabled: document.getElementById('tax-toggle-checkbox').checked,
+            items: itemRows,
+            logoSrc: document.getElementById('layer-logo').src || '',
+            sigSrc: document.getElementById('layer-sig').src || '',
+            chopSrc: document.getElementById('layer-chop').src || '',
+            layout: {
+                logo: { left: document.getElementById('logo-drag-container').style.left, top: document.getElementById('logo-drag-container').style.top, w: document.getElementById('logo-drag-container').style.width, h: document.getElementById('logo-drag-container').style.height },
+                sig: { left: document.getElementById('sig-drag-container').style.left, top: document.getElementById('sig-drag-container').style.top, w: document.getElementById('sig-drag-container').style.width, h: document.getElementById('sig-drag-container').style.height },
+                chop: { left: document.getElementById('chop-drag-container').style.left, top: document.getElementById('chop-drag-container').style.top, w: document.getElementById('chop-drag-container').style.width, h: document.getElementById('chop-drag-container').style.height }
+            }
+        };
+    }
+
+    function saveCurrentState() {
+        const payload = compileCurrentStatePayload();
+        localStorage.setItem('receipt_studio_last_autosave_v8', JSON.stringify(payload));
+    }
+
+    function saveActiveRecordToDatabase() {
+        const docNo = document.getElementById('rec-number').value || 'UNNAMED';
+        const docHeading = document.getElementById('custom-title-input').value || 'DOCUMENT';
+        const clientName = document.getElementById('client-details').value.split('\n')[0] || 'NoClient';
+        
+        const recordKeyIdentifier = `${docHeading}_No-${docNo}_(${clientName})`;
+        
+        const runSigFilter = processImageToTransparentPNG(document.getElementById('layer-sig'));
+        const runChopFilter = processImageToTransparentPNG(document.getElementById('layer-chop'));
+
+        Promise.all([runSigFilter, runChopFilter]).then(() => {
+            const payload = compileCurrentStatePayload();
+            let recordIndex = JSON.parse(localStorage.getItem('receipt_studio_permanent_index_v8')) || {};
+            recordIndex[recordKeyIdentifier] = payload;
+            
+            localStorage.setItem('receipt_studio_permanent_index_v8', JSON.stringify(recordIndex));
+            alert(`Record Saved:\n"${recordKeyIdentifier}"`);
+            rehydrateRecordsDropdownHistory();
+        });
+    }
+
+    function rehydrateRecordsDropdownHistory() {
+        const dropdown = document.getElementById('history-records-dropdown');
+        dropdown.innerHTML = '<option value="">-- Choose/Pilih History --</option>';
+        const recordIndex = JSON.parse(localStorage.getItem('receipt_studio_permanent_index_v8')) || {};
+        Object.keys(recordIndex).forEach(keyName => {
+            const opt = document.createElement('option');
+            opt.value = keyName; opt.textContent = keyName;
+            dropdown.appendChild(opt);
+        });
+    }
+
+    function loadSpecificSavedRecord(recordKey) {
+        if (!recordKey) return;
+        const recordIndex = JSON.parse(localStorage.getItem('receipt_studio_permanent_index_v8')) || {};
+        const selectedData = recordIndex[recordKey];
+        if (selectedData) { applyTargetStateToUi(selectedData); }
+    }
+
+    function applyTargetStateToUi(db) {
+        const savedLang = db.appLanguage || "en";
+        document.getElementById('lang-selector').value = savedLang;
+        currentSelectedLanguage = savedLang;
+
+        document.getElementById('custom-title-input').value = db.customTitle || 'OFFICIAL RECEIPT';
+        document.getElementById('lbl-doc-type').textContent = db.customTitle || 'OFFICIAL RECEIPT';
+        document.getElementById('rec-number').value = db.recNumber || '';
+        document.getElementById('lbl-date').textContent = db.docDate || '13/06/2026';
+        
+        document.getElementById('company-details').value = db.companyDetails || 'Apex Global Solutions Ltd\n100 Innovation Way, Tech District';
+        document.getElementById('client-details').value = db.clientDetails || '';
+        document.getElementById('custom-remarks-input').value = db.customRemarks !== undefined ? db.customRemarks : '';
+        document.getElementById('tax-toggle-checkbox').checked = db.taxEnabled !== undefined ? db.taxEnabled : true;
+        
+        document.getElementById('items-container').innerHTML = '';
+        if (db.items && db.items.length > 0) {
+            db.items.forEach(it => addItemRow(it.desc, it.amt));
+        } else {
+            addItemRow('Professional Technical Consulting & Strategy Implementation', '4500.00');
+        }
+
+        if (db.logoSrc && db.logoSrc !== window.location.href && db.logoSrc !== "") {
+            document.getElementById('layer-logo').src = db.logoSrc; document.getElementById('layer-logo').style.display = 'block';
+            if(document.getElementById('logo-prompt')) document.getElementById('logo-prompt').style.display = 'none';
+        } else {
+            document.getElementById('layer-logo').src = ''; document.getElementById('layer-logo').style.display = 'none';
+            if(document.getElementById('logo-prompt')) document.getElementById('logo-prompt').style.display = 'flex';
+        }
+        
+        if (db.sigSrc && db.sigSrc !== window.location.href && db.sigSrc !== "") {
+            document.getElementById('layer-sig').src = db.sigSrc; document.getElementById('layer-sig').style.display = 'block';
+        } else { document.getElementById('layer-sig').src = ''; document.getElementById('layer-sig').style.display = 'none'; }
+        
+        if (db.chopSrc && db.chopSrc !== window.location.href && db.chopSrc !== "") {
+            document.getElementById('layer-chop').src = db.chopSrc; document.getElementById('layer-chop').style.display = 'block';
+        } else { document.getElementById('layer-chop').src = ''; document.getElementById('layer-chop').style.display = 'none'; }
+
+        if (db.layout) {
+            const assignLayout = (id, target) => {
+                const el = document.getElementById(id);
+                if (target.left) el.style.left = target.left; if (target.top) el.style.top = target.top;
+                if (target.w) el.style.width = target.w; if (target.h) el.style.height = target.h;
+            };
+            if(db.layout.logo) assignLayout('logo-drag-container', db.layout.logo);
+            if(db.layout.sig) assignLayout('sig-drag-container', db.layout.sig);
+            if(db.layout.chop) assignLayout('chop-drag-container', db.layout.chop);
+        }
+        
+        toggleAppLanguage(savedLang);
+        updateLivePreview();
+    }
+
+    function loadSavedState() {
+        rehydrateRecordsDropdownHistory();
+        const rawDb = localStorage.getItem('receipt_studio_last_autosave_v8');
+        if (!rawDb) {
+            addItemRow('Professional Technical Consulting & Strategy Implementation', '4500.00');
+            toggleAppLanguage("en");
+            return;
+        }
+        applyTargetStateToUi(JSON.parse(rawDb));
+    }
+
+    // EXPORT/IMPORT FILE UTILITIES ENGINE
+    function exportAppData() {
+        const rawDb = localStorage.getItem('receipt_studio_permanent_index_v8');
+        if(!rawDb) return alert('No database profile index found to export.');
+        const dataBlob = new Blob([rawDb], {type: 'application/json'});
+        const downloadUrl = URL.createObjectURL(dataBlob);
+        const a = document.createElement('a');
+        a.href = downloadUrl; a.download = `ReceiptStudio_Database_Backup_${new Date().toISOString().slice(0,10)}.json`;
+        a.click();
+    }
+
+    function importAppData(event) {
+        const file = event.target.files[0]; if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const parsed = JSON.parse(e.target.result);
+                localStorage.setItem('receipt_studio_permanent_index_v8', JSON.stringify(parsed));
+                rehydrateRecordsDropdownHistory();
+                alert('Database History File Restored Successfully!');
+            } catch(err) { alert('Invalid backup file configuration.'); }
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // PROGRESSIVE WEB APP (PWA) OFFLINE SERVICE WORKER ENGINE
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault(); deferredPrompt = e;
+        const installBtn = document.getElementById('btn-install');
+        if(installBtn) installBtn.style.display = 'flex';
+    });
+
+    document.getElementById('btn-install').addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') { document.getElementById('btn-install').style.display = 'none'; }
+        deferredPrompt = null;
+    });
+
+    if ('serviceWorker' in navigator) {
+        const swBlobCode = `
+            const CACHE_NAME = 'receipt-studio-cache-v8';
+            self.addEventListener('install', e => {
+                e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(['./', './index.html'])));
+            });
+            self.addEventListener('fetch', e => {
+                e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
+            });
+        `;
+        const swBlob = new Blob([swBlobCode], {type: 'application/javascript'});
+        const swUrl = URL.createObjectURL(swBlob);
+        navigator.serviceWorker.register(swUrl, {scope: './'}).catch(() => {});
+    }
+
+    const todayObject = new Date();
+    document.getElementById('control-date-picker').value = todayObject.toISOString().slice(0,10);
+    loadSavedState();
+</script>
+
+<!-- ══ MOBILE TAB BAR ══ -->
+<nav class="mobile-tabs" id="mobile-tabs">
+    <button class="mobile-tab is-active" id="mtab-edit" onclick="mobileGoTo('edit')">
+        <span class="t-icon">✏️</span><span>Edit</span>
+    </button>
+    <button class="mobile-tab" id="mtab-preview" onclick="mobileGoTo('preview')">
+        <span class="t-icon">👁️</span><span>Preview</span>
+    </button>
+    <button class="mobile-tab" id="mtab-save" onclick="saveActiveRecordToDatabase()">
+        <span class="t-icon">💾</span><span>Save</span>
+    </button>
+</nav>
+
+<!-- ══ MOBILE FLOATING PDF BUTTON ══ -->
+<button class="fab-pdf" id="fab-pdf" onclick="generateHDReceiptReportPDF()" style="display:none;">📄 PDF</button>
+
+<script>
+// ── MOBILE SCROLL-BASED TABS ──
+// Does NOT hide/show panels — both are always in the DOM.
+// Tapping a tab simply scrolls to that section.
+function mobileGoTo(tab) {
+    if (window.innerWidth > 768) return;
+    const isEdit = (tab === 'edit');
+    document.getElementById('mtab-edit').classList.toggle('is-active', isEdit);
+    document.getElementById('mtab-preview').classList.toggle('is-active', !isEdit);
+    document.getElementById('fab-pdf').style.display = isEdit ? 'none' : 'flex';
+    const target = document.getElementById(isEdit ? 'section-edit' : 'section-preview');
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── RECEIPT ZOOM ──
+var receiptScale = 1.0;
+
+function applyReceiptScale(s) {
+    receiptScale = Math.min(2.5, Math.max(0.25, s));
+    var dv = document.getElementById('invoice-workspace');
+    if (!dv) return;
+    dv.style.transform = 'scale(' + receiptScale + ')';
+    dv.style.transformOrigin = 'top left';
+    // Shrink the scroll wrapper height to match scaled content
+    var wrapper = dv.closest('.document-scroll-wrapper');
+    if (wrapper) {
+        var scaledH = dv.offsetHeight * receiptScale;
+        var scaledW = dv.offsetWidth * receiptScale;
+        wrapper.style.height = (scaledH + 24) + 'px';
+        wrapper.style.overflowX = scaledW > window.innerWidth ? 'auto' : 'hidden';
+    }
+    var lbl = document.getElementById('zoom-label');
+    if (lbl) lbl.textContent = Math.round(receiptScale * 100) + '%';
+}
+
+function adjustReceiptZoom(delta) { applyReceiptScale(receiptScale + delta); }
+
+function resetReceiptZoom() {
+    if (window.innerWidth > 768) {
+        // Desktop: clear any transforms
+        var dv = document.getElementById('invoice-workspace');
+        if (dv) dv.style.transform = '';
+        var wrapper = dv ? dv.closest('.document-scroll-wrapper') : null;
+        if (wrapper) { wrapper.style.height = ''; wrapper.style.overflowX = 'auto'; }
+        return;
+    }
+    var avail = window.innerWidth - 28; // 14px padding each side
+    applyReceiptScale(avail / 595);
+}
+
+function initMobileLayout() {
+    resetReceiptZoom();
+}
+
+window.addEventListener('load', function() { setTimeout(initMobileLayout, 150); });
+window.addEventListener('resize', function() { setTimeout(initMobileLayout, 100); });
+window.addEventListener('orientationchange', function() { setTimeout(initMobileLayout, 300); });
+</script>
+
+</body>
+</html>
